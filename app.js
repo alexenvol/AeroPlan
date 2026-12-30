@@ -14,7 +14,7 @@ const paths={
  Verbal:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
  rest:'M4 6h13v6a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6ZM17 7h2a3 3 0 0 1 0 6h-2M3 21h17M8 2v1m5-1v1'
 };
-function icon(n){return '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[n]+'"/></svg>'}
+function icon(n){return '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+(paths[n]||paths.Logique)+'"/></svg>'}
 document.querySelectorAll('[data-icon]').forEach(n=>n.innerHTML=icon(n.dataset.icon));
 const dayNames=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
 const key='aeroplan:dual:v2',legacyKey='aeroplan:psy1:v1';
