@@ -18,33 +18,15 @@ const tests = [
  ['Suites numériques','number_sequences','Logique','suitesnumeriques'],
  ['Calcul mental 4','calcul_mental4','Calcul']
 ];
-const testsPSY0 = [
- ['Dominos','dominos','Logique'],
- ['Grilles de calculs','grille_calculs','Calcul'],
- ['Pair ou impair','pair_ou_impair','Attention'],
- ['Airways','airways','Attention'],
- ['Formes et couleurs','formes','Attention'],
- ['Memory 2 Back couleurs','m2back_color','Mémoire'],
- ['Psychomoteur PSY0 AF Cadet','psychomot0','Pilotage'],
- ['Billes','billes','Espace'],
- ['Cubes 2D/3D','cubes_psy0','Espace'],
- ['Formes glissées II','formes_glissees2','Espace'],
- ['Objets 3D','objets3d','Espace'],
- ['Boîtes à mots','boxes','Verbal'],
- ['Culture aéronautique PSY0','culture_generale_aero_cadet_air_france','Aéronautique'],
- ['Anglais présélection (VTest)','vtest_psy0_af','Anglais']
-];
-const allTests = [...tests,...testsPSY0];
 const normalize = x=>String(x??'').normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g,'');
 function identify(value){
  const n=normalize(value);
  if(!n)return -1;
- return allTests.findIndex(([label,slug,,pattern])=>n===normalize(label)||n===normalize(slug)||
+ return tests.findIndex(([label,slug,,pattern])=>n===normalize(label)||n===normalize(slug)||
    (pattern ? new RegExp(pattern).test(n) : n.includes(normalize(label))));
 }
-function rank(records,goal,testSet=tests,offset=0){
- return testSet.map(([name,slug,group],localId)=>{
-   const id=localId+offset;
+function rank(records,goal){
+ return tests.map(([name,slug,group],id)=>{
    const recent=records.filter(r=>r.id===id).sort((a,b)=>b.time-a.time);
    const classes=recent.filter(r=>r.c).slice(0,5).map(r=>r.c);
    const avg=classes.length?classes.reduce((s,n)=>s+n,0)/classes.length:null;
@@ -54,14 +36,14 @@ function rank(records,goal,testSet=tests,offset=0){
  }).sort((a,b)=>b.weight-a.weight||(a.avg??10)-(b.avg??10)||a.id-b.id);
 }
 // Répartition pondérée : éviter les répétitions le même jour et espacer les reprises.
-function schedule(order,days,count,checked,testSet=tests,offset=0){
- const used=allTests.map(()=>0), last=allTests.map(()=>-10);
+function schedule(order,days,count,checked){
+ const used=tests.map(()=>0), last=tests.map(()=>-10);
  return days.map((d,k)=>{
    const row=[...(checked[d]||[])];
    for(const id of row){used[id]++;last[id]=k}
    while(row.length<count){
      const score=t=>t.weight/(1+used[t.id]*.8)*(last[t.id]===k-1?.36:1)
-       *(row.some(i=>allTests[i][2]===t.group)?.65:1);
+       *(row.some(i=>tests[i][2]===t.group)?.65:1);
      const best=order.filter(t=>!row.includes(t.id)).sort((a,b)=>score(b)-score(a))[0];
      row.push(best.id);used[best.id]++;last[best.id]=k;
    }
