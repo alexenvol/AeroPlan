@@ -18,15 +18,31 @@ const tests = [
  ['Suites numériques','number_sequences','Logique','suitesnumeriques'],
  ['Calcul mental 4','calcul_mental4','Calcul']
 ];
+const testsPSY0 = [
+ ['Dominos','dominos','Logique'],
+ ['Grilles de calculs','grille_calculs','Calcul'],
+ ['Pair ou impair','pair_ou_impair','Attention'],
+ ['Airways','airways','Attention'],
+ ['Formes et couleurs','formes','Attention'],
+ ['Memory 2 Back couleurs','m2back_color','Mémoire'],
+ ['Psychomoteur PSY0 AF Cadet','psychomot0','Pilotage'],
+ ['Billes','billes','Espace'],
+ ['Cubes 2D/3D','cubes_psy0','Espace'],
+ ['Formes glissées II','formes_glissees2','Espace'],
+ ['Objets 3D','objets3d','Espace'],
+ ['Boîtes à mots','boxes','Verbal'],
+ ['Culture aéronautique PSY0','culture_generale_aero_cadet_air_france','Aéronautique'],
+ ['Anglais présélection (VTest)','vtest_psy0_af','Anglais']
+];
 const normalize = x=>String(x??'').normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g,'');
-function identify(value){
+function identify(value,testSet=tests){
  const n=normalize(value);
  if(!n)return -1;
- return tests.findIndex(([label,slug,,pattern])=>n===normalize(label)||n===normalize(slug)||
+ return testSet.findIndex(([label,slug,,pattern])=>n===normalize(label)||n===normalize(slug)||
    (pattern ? new RegExp(pattern).test(n) : n.includes(normalize(label))));
 }
-function rank(records,goal){
- return tests.map(([name,slug,group],id)=>{
+function rank(records,goal,testSet=tests){
+ return testSet.map(([name,slug,group],id)=>{
    const recent=records.filter(r=>r.id===id).sort((a,b)=>b.time-a.time);
    const classes=recent.filter(r=>r.c).slice(0,5).map(r=>r.c);
    const avg=classes.length?classes.reduce((s,n)=>s+n,0)/classes.length:null;
@@ -36,14 +52,14 @@ function rank(records,goal){
  }).sort((a,b)=>b.weight-a.weight||(a.avg??10)-(b.avg??10)||a.id-b.id);
 }
 // Répartition pondérée : éviter les répétitions le même jour et espacer les reprises.
-function schedule(order,days,count,checked){
- const used=tests.map(()=>0), last=tests.map(()=>-10);
+function schedule(order,days,count,checked,testSet=tests){
+ const used=testSet.map(()=>0), last=testSet.map(()=>-10);
  return days.map((d,k)=>{
    const row=[...(checked[d]||[])];
    for(const id of row){used[id]++;last[id]=k}
    while(row.length<count){
      const score=t=>t.weight/(1+used[t.id]*.8)*(last[t.id]===k-1?.36:1)
-       *(row.some(i=>tests[i][2]===t.group)?.65:1);
+       *(row.some(i=>testSet[i][2]===t.group)?.65:1);
      const best=order.filter(t=>!row.includes(t.id)).sort((a,b)=>score(b)-score(a))[0];
      row.push(best.id);used[best.id]++;last[best.id]=k;
    }
@@ -63,7 +79,7 @@ function splitCSV(str,sep){
  row.push(s.trim());if(row.some(Boolean))rows.push(row);
  return rows;
 }
-function readCSV(str){
+function readCSV(str,testSet=tests){
  const body=str.replace(/^\uFEFF/,'').trim().replace(/^sep=.\r?\n/i,'');
  const first=body.split(/[\r\n]/)[0];
  const sep=[';',',','\t','|'].sort((a,b)=>first.split(b).length-first.split(a).length)[0];
@@ -71,8 +87,8 @@ function readCSV(str){
  if(!rows.length||rows[0].length<2)throw Error('Fichier vide ou séparateur inconnu.');
  const h=rows[0].map(normalize);
  let map=[/^(test|exercice|epreuve|nom|name|testname|nomdutest|libelle|exercise|testtitle|testslug|title)$/, /^(classe|class|stanine|staninemark|classestanine|stanineclass|classe9|rank|stanine9)$/, /^(date|jour|day|time|createdat|playedat|timestamp|datetime|dateheure|datedepassage|completedat|dateetheure|passedat)$/, /^(resultat|score|result|pourcentage|percent|percentage|note|score100|resultat100)$/].map(re=>h.findIndex(x=>re.test(x)));
- const header=map.some(i=>i>=0)&&identify(rows[0][0])<0;
- if(!header){map=map.map(()=>-1);map[0]=rows[0].findIndex(x=>identify(x)>=0);map[2]=rows[0].findIndex(x=>stamp(x)>0)}
+ const header=map.some(i=>i>=0)&&identify(rows[0][0],testSet)<0;
+ if(!header){map=map.map(()=>-1);map[0]=rows[0].findIndex(x=>identify(x,testSet)>=0);map[2]=rows[0].findIndex(x=>stamp(x)>0)}
  const names=header?rows.shift():rows[0].map((_,i)=>'Colonne '+(i+1));
  return {names,map,rows,header};
 }
@@ -84,10 +100,10 @@ function stamp(s){
  if(!/^\d{4}-\d\d-\d\d/.test(s))return 0;
  return Date.parse(s.replace(/^(\d{4}-\d\d-\d\d)\s+(?:à\s+)?/,'$1T').replace(/ (UTC|[+-]\d{4})$/,(_,z)=>z==='UTC'?'Z':z))||0;
 }
-function convert(rows,[test,cl,date,percent],aliases){
+function convert(rows,[test,cl,date,percent],aliases,testSet=tests){
  const data=[],unknown=new Set();let skipped=0,undated=0;
  for(const r of rows){
-   const label=r[test]||'', id=aliases.get(label)??identify(label);
+   const label=r[test]||'', id=aliases.get(label)??identify(label,testSet);
    if(id<0){if(label)unknown.add(label);skipped++;continue}
    const c=Number((r[cl]||'').replace(/^(classe?\s*)/i,'').replace(',','.'));
    const raw=(r[percent]||'').replace(/[%\s]/g,'').replace(',','.');
