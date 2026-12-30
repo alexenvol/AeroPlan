@@ -103,7 +103,7 @@ $('close').onclick=closeModal;
 function options(items,selected){return items.map((n,i)=>'<option value="'+i+'" '+(i===selected?'selected':'')+'>'+esc(n)+'</option>').join('')}
 let choices=tests.map(t=>t[0]);
 function settings(){
- modal('Réglages · '+mode.toUpperCase(),('Réglages du planning',`<form id="prefs"><p>Jours d’entraînement</p><div class="row wrap">${dayNames.map((x,i)=>`<label><input type="checkbox" name="day" value="${i}" ${state.days.includes(i)?'checked':''}>${x.slice(0,3)}</label>`).join('')}</div>
+ modal('Réglages · '+mode.toUpperCase(),`<form id="prefs"><p>Jours d’entraînement</p><div class="row wrap">${dayNames.map((x,i)=>`<label><input type="checkbox" name="day" value="${i}" ${state.days.includes(i)?'checked':''}>${x.slice(0,3)}</label>`).join('')}</div>
  <div class="fields"><label class="field">Exercices / jour<input name="count" type="number" min="1" max="8" value="${state.count}" required></label><label class="field">Minutes / bloc<input name="mins" type="number" min="5" max="90" value="${state.mins}" required></label></div>
  <label class="field">Classe cible personnelle (1 à 9)<input name="goal" type="number" min="1" max="9" value="${state.goal}" required></label>
  <p class="sub">Ces durées sont des estimations. Les tests sous ta cible reviennent plus souvent. Les modifications recalculent toutes les semaines en conservant les exercices cochés.</p>
