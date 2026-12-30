@@ -17,13 +17,18 @@ const paths={
 function icon(n){return '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[n]+'"/></svg>'}
 document.querySelectorAll('[data-icon]').forEach(n=>n.innerHTML=icon(n.dataset.icon));
 const dayNames=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
-const key='aeroplan:psy1:v1';
+const key='aeroplan:dual:v2',legacyKey='aeroplan:psy1:v1';
 const initial=()=>({days:[0,1,2,3,4,5],count:3,mins:15,goal:7,manual:[],csv:[],done:{},last:''});
-let state=initial(),page='week',offset=0,selected=(new Date().getDay()+6)%7,timer;
-try{Object.assign(state,JSON.parse(localStorage.getItem(key)||'{}'))}catch{$('storage').textContent='Stockage local indisponible'}
+let store={psy1:initial(),psy0:initial()},mode='psy1',state=store.psy1,page='week',offset=0,selected=(new Date().getDay()+6)%7,timer;
+try{
+ const saved=JSON.parse(localStorage.getItem(key)||'null');
+ if(saved&&saved.psy1&&saved.psy0)store=saved;
+ else {const old=JSON.parse(localStorage.getItem(legacyKey)||'null');if(old)store.psy1=Object.assign(initial(),old);}
+ state=store.psy1;
+}catch{$('storage').textContent='Stockage local indisponible'}
 function note(s){$('message').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('message').textContent='',3800)}
 function save(){
- try{localStorage.setItem(key,JSON.stringify(state))}
+ try{store[mode]=state;localStorage.setItem(key,JSON.stringify(store))}
  catch{$('storage').textContent='Sauvegarde impossible · Données temporaires';note('Stockage indisponible. Garde ton CSV.')}
  render();
 }
@@ -39,12 +44,20 @@ const symbol=t=>'<span class="symbol n'+(t.id%4)+'">'+icon(t.group)+'</span>';
 const fixed=n=>n.toFixed(1).replace('.',',');
 const points=t=>t.avg===null?'—':fixed(t.avg);
 const url=t=>'https://www.pilotest.com/fr/tests/'+t.slug;
+function modeForDate(d){
+ const monday=new Date(d.getFullYear(),d.getMonth(),d.getDate(),12);monday.setDate(monday.getDate()-(monday.getDay()+6)%7);
+ const anchor=new Date(2026,11,28,12),weeks=Math.round((monday-anchor)/604800000);
+ return ((weeks%2)+2)%2===0?'psy1':'psy0';
+}
 function render(){
+ const ds=dates(),nextMode=modeForDate(ds[0]);
+ if(nextMode!==mode){mode=nextMode;state=store[mode]||initial();store[mode]=state;}
+ const catalog=mode==='psy1'?tests:testsPSY0;
  const {days,count,goal,mins,done,csv,manual}=state;
- const records=[...manual,...csv], order=rank(records,goal);
- const ds=dates(),keys=ds.map(dateKey),today=dateKey(new Date());
+ const records=[...manual,...csv], order=rank(records,goal,catalog);
+ const keys=ds.map(dateKey),today=dateKey(new Date());
  const active=keys.filter((k,i)=>days.includes(i));
- const plan=schedule(order,active,count,done);
+ const plan=schedule(order,active,count,done,catalog);
  const rows=keys.map(k=>plan[active.indexOf(k)]||done[k]||[]);
  const total=rows.flat().length,completed=keys.reduce((s,k)=>s+(done[k]||[]).length,0);
  const duration=total*mins;
@@ -52,8 +65,9 @@ function render(){
  $('week').className=page==='week'?'active':'';
  $('stats').className=page==='stats'?'active':'';
  document.querySelector('h1').textContent=page==='week'?'Mon planning':'Mes résultats';
+ document.querySelector('.kicker').textContent='Cadets Air France / '+mode.toUpperCase();
  if(page==='stats'){
-   $('view').innerHTML=`<section class="panel history"><div class="row wrap between space"><h2>${records.length} résultat(s) · ${order.filter(t=>t.recent.length).length} / 16 tests</h2><button data-action="manual" class="primary">+ Ajouter un résultat</button></div>
+   $('view').innerHTML=`<section class="panel history"><div class="row wrap between space"><h2>${records.length} résultat(s) · ${order.filter(t=>t.recent.length).length} / ${catalog.length} tests</h2><button data-action="manual" class="primary">+ Ajouter un résultat</button></div>
    <p class="sub space">Moyenne des cinq dernières classes disponibles, sur 9. Clique sur un exercice pour voir le détail.</p>
    ${order.map(t=>`<div class="entry">${symbol(t)}<div><button class="plain" style="color:inherit;text-align:left" data-action="detail" data-id="${t.id}">${t.name}</button><div class="sub">${t.recent.length} essai(s) · ${t.recent[0]?.p!=null?t.recent[0].p+' % au dernier essai':t.group}</div></div><div class="push"></div>${bar(t.avg/9)}<span class="score">${points(t)} / 9</span></div>`).join('')}</section>`;
    return;
@@ -87,9 +101,9 @@ function modal(title,html){
 const closeModal=()=>$('modal').close();
 $('close').onclick=closeModal;
 function options(items,selected){return items.map((n,i)=>'<option value="'+i+'" '+(i===selected?'selected':'')+'>'+esc(n)+'</option>').join('')}
-const choices=tests.map(t=>t[0]);
+let choices=tests.map(t=>t[0]);
 function settings(){
- modal('Réglages du planning',`<form id="prefs"><p>Jours d’entraînement</p><div class="row wrap">${dayNames.map((x,i)=>`<label><input type="checkbox" name="day" value="${i}" ${state.days.includes(i)?'checked':''}>${x.slice(0,3)}</label>`).join('')}</div>
+ modal('Réglages · '+mode.toUpperCase(),('Réglages du planning',`<form id="prefs"><p>Jours d’entraînement</p><div class="row wrap">${dayNames.map((x,i)=>`<label><input type="checkbox" name="day" value="${i}" ${state.days.includes(i)?'checked':''}>${x.slice(0,3)}</label>`).join('')}</div>
  <div class="fields"><label class="field">Exercices / jour<input name="count" type="number" min="1" max="8" value="${state.count}" required></label><label class="field">Minutes / bloc<input name="mins" type="number" min="5" max="90" value="${state.mins}" required></label></div>
  <label class="field">Classe cible personnelle (1 à 9)<input name="goal" type="number" min="1" max="9" value="${state.goal}" required></label>
  <p class="sub">Ces durées sont des estimations. Les tests sous ta cible reviennent plus souvent. Les modifications recalculent toutes les semaines en conservant les exercices cochés.</p>
@@ -104,6 +118,7 @@ function settings(){
  $('reset').onclick=()=>{if(confirm('Effacer les résultats, les réglages et les séances cochées sur cet appareil ?')){state=initial();closeModal();save()}};
 }
 function manual(id=0){
+ const catalog=mode==='psy1'?tests:testsPSY0;choices=catalog.map(t=>t[0]);
  modal('Ajouter un résultat',`<form id="add"><label class="field">Exercice<select name="test">${options(choices,id)}</select></label>
  <label class="field">Date du test<input type="date" name="date" max="${dateKey(new Date())}" value="${dateKey(dates()[selected])>dateKey(new Date())?dateKey(new Date()):dateKey(dates()[selected])}" required></label>
  <div class="fields"><label class="field">Classe (1 à 9)<input type="number" min="1" max="9" name="mark" placeholder="Ex. 6"></label><label class="field">Résultat (%)<input type="number" min="0" max="100" step="any" name="score" placeholder="Facultatif"></label></div>
@@ -117,11 +132,12 @@ function manual(id=0){
  };
 }
 function detail(id){
- const t=rank([...state.manual,...state.csv],state.goal).find(t=>t.id===id);
+ const catalog=mode==='psy1'?tests:testsPSY0;const t=rank([...state.manual,...state.csv],state.goal,catalog).find(t=>t.id===id);
  modal(t.name,`<div class="row between wrap" style="margin-top:20px"><a href="${url(t)}" target="_blank" rel="noopener">Ouvrir sur Pilotest ↗</a><button class="mini" data-action="manual" data-id="${id}">+ Résultat</button></div><p>Moyenne récente : <b>${points(t)} / 9</b></p><div class="history">${t.recent.slice(0,50).map(r=>`<div class="entry"><div>${r.time?fmt(new Date(r.time),{dateStyle:'short'}):'Sans date'}<div class="sub">${state.manual.includes(r)?'Saisie':'CSV'}</div></div><span class="push">${r.p==null?'—':r.p+' %'}</span><b>Classe ${r.c??'—'}</b>${state.manual.includes(r)?'<button class="mini" data-action="remove" data-id="'+state.manual.indexOf(r)+'" aria-label="Supprimer la saisie">✕</button>':''}</div>`).join('')||'<p>Aucun résultat enregistré.</p>'}</div><small>Les 50 derniers essais au maximum.</small>`);
 }
 function upload(){
- modal('Importer depuis Pilotest',`<p>1. Ouvre <a href="https://www.pilotest.com/fr/results" target="_blank" rel="noopener">Tous mes résultats ↗</a> et télécharge le CSV en bas de page.</p>
+ const catalog=mode==='psy1'?tests:testsPSY0;choices=catalog.map(t=>t[0]);
+ modal('Importer depuis Pilotest · '+mode.toUpperCase(),`<p>1. Ouvre <a href="https://www.pilotest.com/fr/results" target="_blank" rel="noopener">Tous mes résultats ↗</a> et télécharge le CSV en bas de page.</p>
  <p>2. Sélectionne le fichier complet ci-dessous. Vérifie les colonnes avant de valider.</p>
  <input type="file" id="file" class="full" accept=".csv,.txt,text/csv,text/plain">
  <p class="sub">Lecture locale uniquement. Pas de synchronisation API. ${state.last?'Dernier import : '+fmt(new Date(state.last),{dateStyle:'short'})+'.':''}</p>
@@ -130,7 +146,8 @@ function upload(){
  const analyze=s=>{
    try{
     if(s.length>5000000)throw Error('Fichier trop volumineux (5 Mo maximum).');
-    const {rows,names,map,header}=readCSV(s);
+    const catalog=mode==='psy1'?tests:testsPSY0;
+    const {rows,names,map,header}=readCSV(s,catalog);
     if(!rows.length)throw Error('Le fichier ne contient aucun résultat.');
     if(names.length>80||rows.length>50000)throw Error('Limite : 80 colonnes et 50 000 lignes.');
     $('preview').innerHTML=`<hr><h3>Vérifier les colonnes</h3><div class="fields">
@@ -143,9 +160,9 @@ function upload(){
       const values=ids.filter(i=>i>=0);
       const invalid=ids[0]<0||(ids[1]<0&&ids[3]<0)||new Set(values).size!==values.length;
       const all=$('skip').checked?rows.slice(header?0:1):header?[names,...rows]:rows;
-      const {data,unknown,skipped,undated}=convert(all,ids,aliases);
+      const {data,unknown,skipped,undated}=convert(all,ids,aliases,catalog);
       if(remap){
-        $('match').innerHTML=ids[0]>=0&&unknown.size?`<details><summary>${unknown.size} nom(s) non reconnu(s)</summary><small>Associe les tests PSY1 si nécessaire (50 premiers noms).</small>${[...unknown].slice(0,50).map((x,i)=>`<label class="field">${esc(x.slice(0,90))}<select data-index="${i}"><option value="-1">Ignorer</option>${options(choices,aliases.get(x))}</select></label>`).join('')}</details>`:'';
+        $('match').innerHTML=ids[0]>=0&&unknown.size?`<details><summary>${unknown.size} nom(s) non reconnu(s)</summary><small>Associe les tests de ce programme si nécessaire (50 premiers noms).</small>${[...unknown].slice(0,50).map((x,i)=>`<label class="field">${esc(x.slice(0,90))}<select data-index="${i}"><option value="-1">Ignorer</option>${options(choices,aliases.get(x))}</select></label>`).join('')}</details>`:'';
         const labels=[...unknown];
         $('match').onchange=e=>{aliases.set(labels[e.target.dataset.index],+e.target.value);check()};
       }
@@ -155,7 +172,7 @@ function upload(){
       `<p><b>${data.length} ligne(s) valide(s)</b> · ${n} avec classe · ${skipped} ignorée(s)</p>
       ${undated?'<p class="warn">'+undated+' résultat(s) sans date valide, placés après les résultats datés dans l’ordre du fichier (plus récents en premier).</p>':''}
       ${!n?'<p class="warn">Sans classe, tes pourcentages ne modifieront pas les priorités.</p>':''}
-      ${data.slice(0,3).map(r=>'<div class="sub">'+tests[r.id][0]+' · '+(r.time?fmt(new Date(r.time)):'Sans date')+' · Classe '+(r.c??'—')+' · '+(r.p===null?'—':r.p+' %')+'</div>').join('')}
+      ${data.slice(0,3).map(r=>'<div class="sub">'+catalog[r.id][0]+' · '+(r.time?fmt(new Date(r.time)):'Sans date')+' · Classe '+(r.c??'—')+' · '+(r.p===null?'—':r.p+' %')+'</div>').join('')}
       <p class="sub">Ce fichier remplacera l’ancien import (${state.csv.length} ligne(s)). Les saisies manuelles et les cases cochées restent en place.</p>`;
       $('apply').onclick=()=>{
         if(invalid||!data.length)return;
